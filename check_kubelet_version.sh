@@ -2,7 +2,7 @@
 ##################################################################
 # Script       # check_kubelet_version.sh
 # Description  # Retreive the KUBELET version for the RHOCP releases
-# @VERSION     # 0.1.0
+# @VERSION     # 0.1.1
 ##################################################################
 # Changelog.md # List the modifications in the script.
 # README.md    # Describes the repository usage
@@ -58,25 +58,30 @@ printf "\b"
 fct_retrieve_kubelet_version() {
   VERSION=$1
   RETRY=${2:-0}
-  KUBELET_VERSION=$(oc adm release info quay.io/openshift-release-dev/ocp-release:${VERSION}-${ARCH} -o json | jq -r '.displayVersions.kubernetes.Version')
-  if [[ ${KCS_FORMAT} != "true" ]]
+  KUBELET_VERSION=$(oc adm release info quay.io/openshift-release-dev/ocp-release:${VERSION}-${ARCH} -o json 2>${STD_ERR} | jq -r '.displayVersions.kubernetes.Version')
+  if [[ ! -z ${KUBELET_VERSION} ]]
   then
-    printf "kubelet version for release %8s: %8s\n" "${VERSION}" "${KUBELET_VERSION}"
-  else
-    RELEASE_MINOR_VERSION=$(echo ${VERSION} | cut -d'.' -f1,2)
-    if [[ -z ${CURRENT_MINOR_VERSION} ]] || [[ "${RELEASE_MINOR_VERSION}" != "${CURRENT_MINOR_VERSION}" ]]
+    if [[ ${KCS_FORMAT} != "true" ]]
     then
-      CURRENT_MINOR_VERSION=${RELEASE_MINOR_VERSION}
-      CURRENT_KUBELET_VERSION=""
-      printf "\n    * RHOCP ${CURRENT_MINOR_VERSION} \n    | Minor Version| kubelet Version | Associate Releases |\n    |---|---|---|"
-    fi
-    if [[ -z ${CURRENT_KUBELET_VERSION} ]] || [[ "${KUBELET_VERSION}" != "${CURRENT_KUBELET_VERSION}" ]]
-    then
-      CURRENT_KUBELET_VERSION=${KUBELET_VERSION}
-      printf "\n    | ${CURRENT_MINOR_VERSION} | ${KUBELET_VERSION} | ${VERSION}"
+      printf "kubelet version for release %8s: %8s\n" "${VERSION}" "${KUBELET_VERSION}"
     else
-      printf ", ${VERSION}"
+      RELEASE_MINOR_VERSION=$(echo ${VERSION} | cut -d'.' -f1,2)
+      if [[ -z ${CURRENT_MINOR_VERSION} ]] || [[ "${RELEASE_MINOR_VERSION}" != "${CURRENT_MINOR_VERSION}" ]]
+      then
+        CURRENT_MINOR_VERSION=${RELEASE_MINOR_VERSION}
+        CURRENT_KUBELET_VERSION=""
+        printf "\n    * RHOCP ${CURRENT_MINOR_VERSION} \n    | Minor Version| kubelet Version | Associate Releases |\n    |---|---|---|"
+      fi
+      if [[ -z ${CURRENT_KUBELET_VERSION} ]] || [[ "${KUBELET_VERSION}" != "${CURRENT_KUBELET_VERSION}" ]]
+      then
+        CURRENT_KUBELET_VERSION=${KUBELET_VERSION}
+        printf "\n    | ${CURRENT_MINOR_VERSION} | ${KUBELET_VERSION} | ${VERSION}"
+      else
+        printf ", ${VERSION}"
+      fi
     fi
+  else
+    FAILED="${FAILED} ${VERSION}"
   fi
 }
 
@@ -89,6 +94,8 @@ CHANNEL_NAME=${CHANNEL_NAME:-"fast"}
 CHANNEL_URL=${CHANNEL_URL:-"https://raw.githubusercontent.com/openshift/cincinnati-graph-data/refs/heads/master/internal-channels/${CHANNEL_NAME}.yaml"}
 RC=0
 MAX_RETRY=${MAX_RETRY:-2}
+FAILED=""
+STD_ERR=${STD_ERR:-/dev/null}
 
 # Check command dependencies
 for check_path in podman oc jq yq
@@ -165,6 +172,12 @@ for RELEASE in $(IFS=$'\n' && sort -t'.' -h -k2 -k3 <<<"${RELEASE_LIST[*]}" && u
 do
   fct_retrieve_kubelet_version ${RELEASE}
 done
+
+if [[ ! -z ${FAILED} ]]
+then
+  echo -e "\n\nWARN: Unable to retrieve the kubelet version for the following release(s):${yellowtext}${FAILED}${resetcolor}"
+  RC=1
+fi
 
 # Clean the images if required.
 if [[ "${CLEAN_IMAGES}" == "true" ]] && [[ ! -z ${IMAGES_LIST} ]]
