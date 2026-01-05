@@ -12,6 +12,18 @@
 
 --------
 
+## Version 0.1.1
+
+### Minor updates - 0.1.1
+
+- Initial script
+
+### Release updates - 0.1.1
+
+- Display a warning message for each version that failed to be retrieved
+
+--------
+
 ## Version 0.1.0
 
 ### Minor updates - 0.1.0
